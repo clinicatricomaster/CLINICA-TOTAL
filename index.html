@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dashboard de Análise - TricoMaster</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'tm-dark': 'rgb(1, 52, 37)',  // Header / fundo escuro
+            'tm-gold': '#c5a365',         // Ação/Accent
+            'tm-gold-hover': '#b59355',   // Hover do Accent
+            'tm-bg': '#F3F4F6',           // Fundo principal
+            'tm-card': '#FFFFFF',         // Cards/Modais
+            'tm-text': '#1F2937',         // Texto principal
+            'tm-muted': '#6B7281',        // Texto secundário/rótulos
+          }
+        }
+      }
+    }
+  </script>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+
+  <style>
+    body { font-family: 'Inter', sans-serif; }
+    header { position: sticky; top: 0; z-index: 40; }
+    .nav-btn-active { background-color: #c5a365 !important; color: #fff !important; }
+    .control-equal { min-width: 240px; width: 100%; }
+    /* Para esconder a barra de rolagem mas manter a funcionalidade */
+    .flex-row-scroll::-webkit-scrollbar { display: none; }
+    .flex-row-scroll { -ms-overflow-style: none; scrollbar-width: none; }
+  </style>
+</head>
+<body class="antialiased bg-tm-bg text-tm-text">
+
+  <div id="loading-modal" class="hidden fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
+    <div class="relative top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-48 h-32 flex flex-col items-center justify-center bg-white rounded-lg shadow-xl">
+      <div class="w-16 h-16 border-8 border-gray-200 border-t-8 border-t-tm-gold rounded-full animate-spin"></div>
+      <p class="mt-4 text-tm-text">Analisando dados...</p>
+    </div>
+  </div>
+
+  <div class="min-h-screen">
+    <header class="bg-tm-dark shadow-md">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+        <div class="flex flex-col sm:flex-row justify-between items-center">
+          <h1 class="text-2xl sm:text-3xl font-bold text-white text-center sm:text-left">
+            Dashboard <span class="text-tm-gold">TricoMaster</span>
+          </h1>
+          <nav class="mt-4 sm:mt-0 flex flex-wrap justify-center sm:justify-end gap-2">
+            <button id="nav-consultas" class="px-4 py-2 text-sm font-medium rounded-md text-gray-200 hover:bg-white/10 nav-btn-active">Consultas</button>
+            <button id="nav-protocolos" class="px-4 py-2 text-sm font-medium rounded-md text-gray-200 hover:bg-white/10">Protocolos</button>
+            <button id="nav-comparativo" class="px-4 py-2 text-sm font-medium rounded-md text-gray-200 hover:bg-white/10">Comparativo</button>
+          </nav>
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto py-4 px-4 sm:py-6 sm:px-6 lg:px-8">
+      <section id="page-consultas">
+        <div class="bg-tm-card p-4 sm:p-6 rounded-lg shadow-md mb-8">
+          <h2 class="text-xl font-semibold text-tm-text mb-4">Controles de Análise - Consultas</h2>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 items-end">
+            <div>
+              <input id="file-upload" type="file" accept=".xlsx, .xls" class="hidden">
+              <button id="select-file-btn" type="button" class="control-equal bg-tm-gold hover:bg-tm-gold-hover text-white font-bold py-2 px-4 rounded-md shadow-sm">Planilha de Consulta</button>
+            </div>
+
+            <div>
+              <label for="start-date" class="block text-sm font-medium text-tm-muted">Data Inicial</label>
+              <input type="date" id="start-date" class="mt-1 control-equal rounded-md border-gray-300 shadow-sm focus:border-tm-gold focus:ring-tm-gold">
+            </div>
+
+            <div>
+              <label for="end-date" class="block text-sm font-medium text-tm-muted">Data Final</label>
+              <input type="date" id="end-date" class="mt-1 control-equal rounded-md border-gray-300 shadow-sm focus:border-tm-gold focus:ring-tm-gold">
+            </div>
+
+            <div class="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-2">
+              <button id="analyze-btn" class="w-full bg-tm-gold hover:bg-tm-gold-hover text-white font-bold py-2 px-4 rounded-lg transition duration-300 shadow-sm">Analisar</button>
+            </div>
+          </div>
+
+          <div id="file-name" class="mt-3 text-sm text-gray-600">Nenhuma planilha selecionada.</div>
+
+          <div class="mt-4 pt-4 border-t border-gray-200 flex flex-wrap gap-2 items-center">
+            <input type="file" id="backup-upload-input" class="hidden" accept=".json">
+
+            <button id="backup-btn" class="bg-gray-800 text-white font-bold py-2 px-4 rounded-lg hover:bg-gray-900 transition duration-300 shadow-sm text-sm">
+              Salvar Backup
+            </button>
+
+            <button id="upload-backup-btn" class="bg-gray-700 hover:bg-gray-800 text-white font-bold py-2 px-4 rounded-lg transition duration-300 shadow-sm text-sm">
+              Carregar Backup
+            </button>
+
+            <button id="export-xlsx-btn" class="bg-gray-300 hover:bg-gray-400 text-gray-900 font-bold py-2 px-4 rounded-lg transition duration-300 shadow-sm text-sm">
+              Exportar XLSX (todas as abas)
+            </button>
+          </div>
+        </div>
+
+        <div id="dashboard-content" class="hidden space-y-8">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            <div class="bg-tm-card rounded-xl p-4 shadow border-l-[5px] border-l-tm-gold">
+              <h3 class="text-tm-muted text-sm font-medium">Faturamento Total</h3>
+              <p id="kpi-faturamento" class="text-2xl sm:text-3xl font-bold text-tm-text mt-1">R$ 0,00</p>
+            </div>
+            <div class="bg-tm-card rounded-xl p-4 shadow border-l-[5px] border-l-tm-gold">
+              <h3 class="text-tm-muted text-sm font-medium">Total de Atendimentos</h3>
+              <p id="kpi-atendimentos" class="text-2xl sm:text-3xl font-bold text-tm-text mt-1">0</p>
+            </div>
+            <div class="bg-tm-card rounded-xl p-4 shadow border-l-[5px] border-l-tm-gold">
+              <h3 class="text-tm-muted text-sm font-medium">Taxa de Presença</h3>
+              <p id="kpi-presenca" class="text-2xl sm:text-3xl font-bold text-tm-text mt-1">0%</p>
+            </div>
+            <div class="bg-tm-card rounded-xl p-4 shadow border-l-[5px] border-l-tm-gold">
+              <h3 class="text-tm-muted text-sm font-medium">Ticket Médio</h3>
+              <p id="kpi-ticket-medio" class="text-2xl sm:text-3xl font-bold text-tm-text mt-1">R$ 0,00</p>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div class="bg-tm-card rounded-lg p-6 shadow">
+              <h3 class="text-lg font-bold text-tm-text mb-4">Distribuição de Serviços</h3>
+              <div id="servicos-container" class="space-y-3"></div>
+            </div>
+            <div class="bg-tm-card rounded-lg p-6 shadow">
+              <h3 class="text-lg font-bold text-tm-text mb-4">Distribuição de Procedimentos</h3>
+              <div id="procedimentos-container" class="space-y-3"></div>
+            </div>
+          </div>
+
+          <div class="bg-tm-card rounded-lg p-6 shadow">
+            <h3 class="text-lg font-bold text-tm-text mb-4">Faturamento por Médico</h3>
+            <div id="faturamento-medico-container" class="overflow-x-auto"></div>
+          </div>
+
+          <div class="bg-tm-card rounded-lg p-6 shadow">
+            <h3 class="text-lg font-bold text-tm-text mb-4">Atendimentos por Médico e Procedimento</h3>
+            <div id="atendimentos-medico-container" class="overflow-x-auto"></div>
+          </div>
+
+          <div class="bg-tm-card rounded-lg p-6 shadow">
+            <h3 class="text-lg font-bold text-tm-text mb-4">Análise de Origem (Mídia)</h3>
+            <div id="midia-container" class="overflow-x-auto"></div>
+          </div>
+
+          <div class="bg-tm-card rounded-lg p-6 shadow">
+            <h3 class="text-lg font-bold text-tm-text mb-4">Detalhamento: Tipo de Consulta x Origem</h3>
+            <div id="proc-midia-container" class="space-y-4 overflow-y-auto max-h-96"></div>
+          </div>
+
+          <div class="bg-tm-card rounded-lg p-6 shadow">
+            <h3 class="text-lg font-bold text-tm-text mb-4">Perfil Geral dos Clientes</h3>
+            <div id="perfil-geral-container" class="grid grid-cols-1 md:grid-cols-2 gap-6"></div>
+          </div>
+        </div>
+
+        <div id="initial-message" class="text-center py-16 px-6 bg-tm-card rounded-lg shadow-md">
+          <svg class="mx-auto h-12 w-12 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true"><path vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V7a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+          <h3 class="mt-2 text-lg font-medium text-tm-text">Pronto para começar?</h3>
+          <p class="mt-1 text-sm text-tm-muted">Carregue sua planilha de dados e selecione um período para visualizar as análises.</p>
+        </div>
+      </section>
+
+      <section id="page-protocolos" class="hidden">
+        <div class="bg-tm-card p-4 sm:p-6 rounded-lg shadow-md mb-8">
+          <h2 class="text-xl font-semibold text-tm-text mb-4">Controles de Análise - Protocolos</h2>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 items-end">
+            <div>
+              <input id="file-upload-protocolos" type="file" accept=".xlsx, .xls" class="hidden">
+              <button id="select-file-protocolos-btn" type="button" class="control-equal bg-tm-gold hover:bg-tm-gold-hover text-white font-bold py-2 px-4 rounded-md shadow-sm">Planilha de Protocolos</button>
+            </div>
+
+            <div>
+              <label for="start-date-protocolos" class="block text-sm font-medium text-tm-muted">Data Inicial</label>
+              <input type="date" id="start-date-protocolos" class="mt-1 control-equal rounded-md border-gray-300 shadow-sm focus:border-tm-gold focus:ring-tm-gold">
+            </div>
+
+            <div>
+              <label for="end-date-protocolos" class="block text-sm font-medium text-tm-muted">Data Final</label>
+              <input type="date" id="end-date-protocolos" class="mt-1 control-equal rounded-md border-gray-300 shadow-sm focus:border-tm-gold focus:ring-tm-gold">
+            </div>
+
+            <button id="analyze-btn-protocolos" class="w-full bg-tm-gold hover:bg-tm-gold-hover text-white font-bold py-2 px-4 rounded-lg transition duration-300 shadow-sm">Analisar Protocolos</button>
+          </div>
+
+          <div id="file-name-protocolos" class="mt-3 text-sm text-gray-600">Nenhuma planilha selecionada.</div>
+        </div>
+
+        <div id="dashboard-content-protocolos" class="hidden space-y-8">
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div class="bg-tm-card rounded-xl p-4 shadow border-l-[5px] border-l-tm-gold">
+              <h3 class="text-tm-muted text-sm font-medium">Faturamento Total (Protocolos)</h3>
+              <p id="kpi-faturamento-protocolos" class="text-2xl sm:text-3xl font-bold text-tm-text mt-1">R$ 0,00</p>
+            </div>
+            <div class="bg-tm-card rounded-xl p-4 shadow border-l-[5px] border-l-tm-gold">
+              <h3 class="text-tm-muted text-sm font-medium">Ticket Médio (Protocolos)</h3>
+              <p id="kpi-ticket-medio-protocolos" class="text-2xl sm:text-3xl font-bold text-tm-text mt-1">R$ 0,00</p>
+            </div>
+          </div>
+          <div class="bg-tm-card rounded-lg p-6 shadow">
+            <h3 class="text-lg font-bold text-tm-text mb-4">Faturamento de Protocolos por Profissional</h3>
+            <div id="faturamento-protocolos-container" class="overflow-x-auto"></div>
+          </div>
+        </div>
+
+        <div id="initial-message-protocolos" class="text-center py-16 px-6 bg-tm-card rounded-lg shadow-md">
+          <p class="text-tm-muted">Carregue a planilha de protocolos para iniciar a análise.</p>
+        </div>
+      </section>
+
+      <section id="page-comparativo" class="hidden">
+        <div class="bg-tm-card p-4 sm:p-6 rounded-lg shadow-md mb-8">
+          <h2 class="text-xl font-semibold text-tm-text mb-4">Análise Comparativa: Consultas x Protocolos</h2>
+          <div class="flex flex-col sm:flex-row items-center space-y-4 sm:space-y-0 sm:space-x-4">
+            <p class="text-sm text-tm-muted flex-grow text-center sm:text-left">Esta análise cruzará os dados das planilhas de Consultas e Protocolos. Certifique-se de que ambas foram carregadas.</p>
+            <button id="compare-btn" class="w-full sm:w-auto bg-tm-gold hover:bg-tm-gold-hover text-white font-bold py-2 px-4 rounded-lg transition duration-300 shadow-sm">Gerar Comparativo</button>
+          </div>
+        </div>
+
+        <div id="comparison-results-container" class="hidden space-y-8">
+
+          <div id="comparison-proc-type-summary-container" class="bg-tm-card rounded-lg p-6 shadow flex flex-row-scroll overflow-x-auto gap-6">
+             </div>
+
+          <div id="comparison-summary-container" class="bg-tm-card rounded-lg p-6 shadow flex flex-row-scroll overflow-x-auto gap-6">
+            </div>
+
+          <div class="bg-tm-card rounded-lg p-6 shadow">
+            <div class="flex flex-col gap-4 mb-4">
+              <h3 class="text-lg font-bold text-tm-text">Resultados da Análise Detalhada</h3>
+
+              <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-4 items-end">
+                <div>
+                  <label for="comp-start-date" class="block text-sm font-medium text-tm-muted">Data Inicial</label>
+                  <input type="date" id="comp-start-date" class="mt-1 w-full rounded-md border-gray-300 shadow-sm focus:border-tm-gold focus:ring-tm-gold">
+                </div>
+                <div>
+                  <label for="comp-end-date" class="block text-sm font-medium text-tm-muted">Data Final</label>
+                  <input type="date" id="comp-end-date" class="mt-1 w-full rounded-md border-gray-300 shadow-sm focus:border-tm-gold focus:ring-tm-gold">
+                </div>
+                <div>
+                  <label for="comp-medico" class="block text-sm font-medium text-tm-muted">Médico</label>
+                  <select id="comp-medico" class="mt-1 w-full rounded-md border-gray-300 shadow-sm focus:border-tm-gold focus:ring-tm-gold">
+                    <option value="">Todos</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="comp-tipo-consulta" class="block text-sm font-medium text-tm-muted">Tipo de Consulta</label>
+                  <select id="comp-tipo-consulta" class="mt-1 w-full rounded-md border-gray-300 shadow-sm focus:border-tm-gold focus:ring-tm-gold">
+                    <option value="">Todos</option>
+                    <option value="Nova Consulta">Nova Consulta</option>
+                    <option value="Consulta">Consulta</option>
+                    <option value="ND">ND</option>
+                  </select>
+                </div>
+                <div>
+                  <button id="comp-reset" class="w-full bg-gray-200 hover:bg-gray-300 text-gray-900 font-medium py-2 px-4 rounded-md">Limpar</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="comparison-table-container" class="overflow-x-auto"></div>
+            <div id="pagination-container" class="mt-4 flex flex-col sm:flex-row justify-between items-center text-sm gap-2"></div>
+          </div>
+        </div>
+
+        <div id="initial-message-comparativo" class="text-center py-16 px-6 bg-tm-card rounded-lg shadow-md">
+          <p class="text-tm-muted">Clique em "Gerar Comparativo" para ver a relação entre consultas e vendas de protocolos.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
